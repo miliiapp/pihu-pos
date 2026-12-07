@@ -9,6 +9,8 @@ import {
   Search,
   ShoppingCart,
   Trash2,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
@@ -16,6 +18,12 @@ import { createSaleTransaction } from '../lib/storeService';
 import { Product, PRODUCT_CATEGORIES, Sale, SaleItem } from '../types/store';
 import { formatNpr, round2 } from '../utils/formatters';
 import { todayBsString } from '../utils/nepaliDate';
+import {
+  isPosSoundEnabled,
+  playBillingSuccessSound,
+  playProductAddSound,
+  setPosSoundEnabled,
+} from '../utils/sound';
 import { NepaliDatePicker } from './NepaliDatePicker';
 import { NepalInvoiceModal } from './NepalInvoiceModal';
 
@@ -130,7 +138,16 @@ export const PosView: React.FC = () => {
     }
   };
 
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isPosSoundEnabled());
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setPosSoundEnabled(next);
+  };
+
   const addToCart = (p: Product) => {
+    playProductAddSound();
     setCart((prev) => {
       const existing = prev.find((line) => line.productId === p.id);
       if (existing) {
@@ -332,6 +349,7 @@ export const PosView: React.FC = () => {
       });
 
       setCompletedSale(sale);
+      playBillingSuccessSound();
       setCart([]);
       setDiscount('0');
       setNotes('');
@@ -361,6 +379,15 @@ export const PosView: React.FC = () => {
             </h2>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleSound}
+              title={soundEnabled ? 'Mute POS sounds' : 'Enable POS sounds'}
+              aria-label={soundEnabled ? 'Mute POS sounds' : 'Enable POS sounds'}
+              className="min-h-[30px] min-w-[30px] rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-center text-slate-600 hover:bg-slate-100"
+            >
+              {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-blue-700" /> : <VolumeX className="w-3.5 h-3.5 text-slate-400" />}
+            </button>
             {cart.length > 0 && (
               <button
                 type="button"

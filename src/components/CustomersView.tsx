@@ -17,6 +17,7 @@ import {
   saveCustomer,
 } from '../lib/storeService';
 import { Customer } from '../types/store';
+import { isValidTenDigitPhone, normalizePhone } from '../lib/authStore';
 import { buildWhatsAppUrl, formatNpr } from '../utils/formatters';
 import { formatBsShort, todayBsString } from '../utils/nepaliDate';
 import { NepaliDatePicker } from './NepaliDatePicker';
@@ -132,13 +133,18 @@ export const CustomersView: React.FC = () => {
       showToast('Customer name is required.', 'error');
       return;
     }
+    const cleanPhone = normalizePhone(form.phone);
+    if (cleanPhone && !isValidTenDigitPhone(cleanPhone)) {
+      showToast('Mobile number must be exactly 10 digits.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       await saveCustomer(
         store.id,
         {
           name: form.name.trim(),
-          phone: form.phone.trim(),
+          phone: cleanPhone,
           address: form.address.trim(),
           customerType: form.customerType,
           businessName: form.customerType === 'business' ? form.businessName.trim() : '',
@@ -526,12 +532,20 @@ export const CustomersView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Mobile Number (WhatsApp)
+                    Mobile Number (10 digits)
                   </label>
                   <input
                     type="tel"
+                    inputMode="numeric"
+                    pattern="\d{10}"
+                    maxLength={10}
                     value={form.phone}
-                    onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+                    onChange={(e) =>
+                      setForm((p) => ({
+                        ...p,
+                        phone: normalizePhone(e.target.value).slice(0, 10),
+                      }))
+                    }
                     placeholder="98XXXXXXXX"
                     className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 font-numeric text-sm focus:border-blue-600 focus:outline-none"
                   />

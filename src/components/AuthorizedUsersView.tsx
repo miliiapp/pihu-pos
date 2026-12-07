@@ -15,6 +15,7 @@ import {
   AuthorizedUser,
   AuthSession,
   getAuthorizedUsers,
+  normalizePhone,
   removeAuthorizedUser,
   toggleAuthorizedUserActive,
   updateAuthorizedUserPin,
@@ -153,14 +154,16 @@ export const AuthorizedUsersView: React.FC<AuthorizedUsersViewProps> = ({
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Phone Number
+                  Mobile Number (10 digits)
                 </label>
                 <input
                   type="tel"
-                  inputMode="tel"
+                  inputMode="numeric"
+                  pattern="\d{10}"
+                  maxLength={10}
                   required
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(normalizePhone(e.target.value).slice(0, 10))}
                   placeholder="98XXXXXXXX"
                   className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 font-numeric text-sm focus:border-blue-600 focus:outline-none"
                 />

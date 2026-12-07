@@ -13,6 +13,19 @@ import { getCurrentFiscalYear, parseBsString, todayBsString } from '../utils/nep
 
 export const LOCAL_STORE_ID = 'local-pihu-store';
 const STORAGE_KEY = 'pihu_pos_offline_db_v1';
+const AUTO_BACKUP_KEY = 'pihu_pos_auto_backup_v1';
+const IDB_NAME = 'pihu_pos_backup_db';
+const IDB_STORE = 'snapshots';
+
+export interface AutoBackupMeta {
+  savedAt: string;
+  recordCount: number;
+  storeName: string;
+}
+
+interface AutoBackupSnapshot extends AutoBackupMeta {
+  state: LocalStoreState;
+}
 
 export const PRODUCT_IMAGES = {
   samsungA55: '/src/assets/images/prod_samsung_a55_1796572814188.jpg',
@@ -568,6 +581,95 @@ export function getLocalStoreState(): LocalStoreState {
   return cachedState;
 }
 
+function writeIndexedDbBackup(snapshot: AutoBackupSnapshot): void {
+  if (typeof window === 'undefined' || !('indexedDB' in window)) return;
+  try {
+    const req = window.indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+    };
+    req.onsuccess = () => {
+      try {
+        const db = req.result;
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(snapshot, 'latest');
+        tx.oncomplete = () => db.close();
+      } catch {
+        // Ignore IndexedDB write errors
+      }
+    };
+  } catch {
+    // Ignore IndexedDB errors
+  }
+}
+
+function saveAutoBackupSnapshot(next: LocalStoreState): void {
+  const recordCount =
+    next.products.length +
+    next.customers.length +
+    next.sales.length +
+    next.purchases.length +
+    next.suppliers.length +
+    next.payments.length;
+
+  const snapshot: AutoBackupSnapshot = {
+    savedAt: new Date().toISOString(),
+    recordCount,
+    storeName: next.store.companyName,
+    state: next,
+  };
+
+  try {
+    localStorage.setItem(AUTO_BACKUP_KEY, JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  writeIndexedDbBackup(snapshot);
+}
+
+export function getAutoBackupMeta(): AutoBackupMeta | null {
+  try {
+    const raw = localStorage.getItem(AUTO_BACKUP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AutoBackupSnapshot;
+    if (!parsed?.savedAt || !parsed?.state) return null;
+    return {
+      savedAt: parsed.savedAt,
+      recordCount: parsed.recordCount || 0,
+      storeName: parsed.storeName || 'PIHU POS',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function restoreFromAutoBackup(): { ok: true; recordCount: number } | { ok: false; error: string } {
+  try {
+    const raw = localStorage.getItem(AUTO_BACKUP_KEY);
+    if (!raw) return { ok: false, error: 'No auto-backup snapshot found yet.' };
+    const parsed = JSON.parse(raw) as AutoBackupSnapshot;
+    if (!parsed?.state?.store) return { ok: false, error: 'Auto-backup snapshot is invalid.' };
+    persistLocalStore(parsed.state);
+    return { ok: true, recordCount: parsed.recordCount || 0 };
+  } catch {
+    return { ok: false, error: 'Failed to read auto-backup snapshot.' };
+  }
+}
+
+export function getLatestAutoBackupSnapshot(): AutoBackupSnapshot | null {
+  try {
+    const raw = localStorage.getItem(AUTO_BACKUP_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as AutoBackupSnapshot;
+  } catch {
+    return null;
+  }
+}
+
 function persistLocalStore(next: LocalStoreState) {
   cachedState = next;
   try {
@@ -575,6 +677,7 @@ function persistLocalStore(next: LocalStoreState) {
   } catch {
     // ignore storage quota errors
   }
+  saveAutoBackupSnapshot(next);
   listeners.forEach((fn) => fn(next));
 }
 

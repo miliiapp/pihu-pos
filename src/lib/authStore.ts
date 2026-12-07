@@ -42,6 +42,10 @@ export function normalizePhone(raw: string): string {
   return digits;
 }
 
+export function isValidTenDigitPhone(raw: string): boolean {
+  return /^\d{10}$/.test(normalizePhone(raw));
+}
+
 export function isValidPin(pin: string): boolean {
   return /^\d{4}$/.test(pin);
 }
@@ -79,7 +83,7 @@ function parseEnvUsers(): AuthorizedUser[] {
       .map((entry, idx): AuthorizedUser | null => {
         const phone = normalizePhone(String(entry.phone || ''));
         const pin = String(entry.pin || '').trim();
-        if (phone.length < 7 || !isValidPin(pin)) return null;
+        if (!isValidTenDigitPhone(phone) || !isValidPin(pin)) return null;
         return {
           id: `env-user-${idx + 1}`,
           name: (entry.name || (entry.role === 'owner' ? 'Store Owner' : `Staff ${idx + 1}`)).trim(),
@@ -211,8 +215,8 @@ export function loginWithPhonePin(
   }
 
   const phone = normalizePhone(rawPhone);
-  if (phone.length < 7) {
-    return { ok: false, error: 'Enter a valid phone number.' };
+  if (!isValidTenDigitPhone(phone)) {
+    return { ok: false, error: 'Enter a valid 10-digit mobile number.' };
   }
   if (!isValidPin(pin)) {
     return { ok: false, error: 'Enter your 4-digit numeric PIN.' };
@@ -283,7 +287,7 @@ export function addAuthorizedUser(input: {
   const pin = input.pin.trim();
 
   if (!name) return { ok: false, error: 'Name is required.' };
-  if (phone.length < 7) return { ok: false, error: 'Enter a valid phone number.' };
+  if (!isValidTenDigitPhone(phone)) return { ok: false, error: 'Enter a valid 10-digit mobile number.' };
   if (!isValidPin(pin)) return { ok: false, error: 'PIN must be exactly 4 digits.' };
 
   const users = getAuthorizedUsers();

@@ -38,6 +38,11 @@ import {
   updateStoreProfile,
 } from '../lib/storeService';
 import { AuthSession } from '../lib/authStore';
+import {
+  getAutoBackupMeta,
+  getLatestAutoBackupSnapshot,
+  restoreFromAutoBackup,
+} from '../lib/localStore';
 import { MoreSubView } from '../types/store';
 import { downloadJson } from '../utils/formatters';
 import { getAvailableFiscalYears, todayBsString } from '../utils/nepaliDate';
@@ -752,6 +757,66 @@ export const MoreView: React.FC<MoreViewProps> = ({
               </button>
             </div>
           )}
+
+          {/* Automatic Local + IndexedDB Backup Status */}
+          {(() => {
+            const autoMeta = getAutoBackupMeta();
+            return (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <span className="text-xs font-bold text-emerald-900">
+                      Auto-Backup Active (Local + IndexedDB)
+                    </span>
+                  </div>
+                  {autoMeta && (
+                    <span className="text-[11px] font-numeric text-emerald-800">
+                      {autoMeta.recordCount} records
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-emerald-800">
+                  {autoMeta
+                    ? `Last automatic snapshot: ${new Date(autoMeta.savedAt).toLocaleString()}`
+                    : 'Every change is automatically backed up to device storage & IndexedDB.'}
+                </p>
+                {autoMeta && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const res = restoreFromAutoBackup();
+                        if (res.ok) {
+                          showToast(`Restored ${res.recordCount} records from auto-backup.`);
+                        } else {
+                          showToast(res.error, 'error');
+                        }
+                      }}
+                      className="min-h-[36px] px-3 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                    >
+                      Restore Latest Auto-Backup
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const snap = getLatestAutoBackupSnapshot();
+                        if (!snap) {
+                          showToast('No auto-backup snapshot available.', 'error');
+                          return;
+                        }
+                        downloadJson(`PIHU_POS_AutoBackup_${todayBsString()}.json`, snap.state);
+                        showToast('Downloaded latest auto-backup JSON.');
+                      }}
+                      className="min-h-[36px] px-3 rounded-lg border border-emerald-300 bg-white text-emerald-800 text-xs font-semibold hover:bg-emerald-50"
+                    >
+                      Download Auto-Backup
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           <PWAInstallButton variant="full" />
         <button

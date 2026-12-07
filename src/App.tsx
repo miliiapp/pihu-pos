@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Cloud,
   HardDrive,
@@ -23,7 +23,9 @@ import { MoreView } from './components/MoreView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PihuLogo } from './components/PihuLogo';
 import { PosView } from './components/PosView';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SplashScreen } from './components/SplashScreen';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { AuthSession, getCurrentSession, logoutSession } from './lib/authStore';
 import { MoreSubView, PrimaryTab } from './types/store';
@@ -58,6 +60,26 @@ const AppShell: React.FC<{ authSession: AuthSession; onLogout: () => void }> = (
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!navigator.onLine && (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r'))) {
+        e.preventDefault();
+      }
+    };
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!navigator.onLine) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
 
   const todayBs = todayBsString();
 
@@ -162,6 +184,7 @@ const AppShell: React.FC<{ authSession: AuthSession; onLogout: () => void }> = (
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-[248px] flex flex-col min-w-0">
+        <PWAInstallBanner />
         {/* Compact Sticky Top Bar (52px mobile, 64px desktop) */}
         <header className="sticky top-0 z-20 h-[52px] lg:h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 lg:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -298,25 +321,23 @@ const AppShell: React.FC<{ authSession: AuthSession; onLogout: () => void }> = (
 
 export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(() => getCurrentSession());
+  const [showSplash, setShowSplash] = useState(true);
 
   const handleLogout = () => {
     logoutSession();
     setAuthSession(null);
   };
 
-  if (!authSession) {
-    return (
-      <ErrorBoundary>
-        <LoginScreen onLoginSuccess={setAuthSession} />
-      </ErrorBoundary>
-    );
-  }
-
   return (
     <ErrorBoundary>
-      <StoreProvider>
-        <AppShell authSession={authSession} onLogout={handleLogout} />
-      </StoreProvider>
+      {showSplash && <SplashScreen onComplete={() => setShowSplash(false)} />}
+      {!authSession ? (
+        <LoginScreen onLoginSuccess={setAuthSession} />
+      ) : (
+        <StoreProvider>
+          <AppShell authSession={authSession} onLogout={handleLogout} />
+        </StoreProvider>
+      )}
     </ErrorBoundary>
   );
 }
