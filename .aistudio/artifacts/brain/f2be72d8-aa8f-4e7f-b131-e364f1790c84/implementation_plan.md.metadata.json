@@ -1,0 +1,6 @@
+{
+  "summary": "Revised Nepal-localized implementation plan for VoltDesk Nepal POS — complete Bikram Sambat (BS) Nepali calendar & Shrawan 1 Fiscal Year, Nepal VAT (13%) & PAN bills with print and WhatsApp sharing, weighted-average purchase costing & profit analytics, purchase management (discount/shipping/extra charges), sales returns by bill number, customer credit limits & opening balances, monthly VAT/PAN registers, [Dashboard | Customers | POS | Inventory | More] navigation, multi-phone Firestore offline sync, and Google Drive backups.",
+  "updatedAt": "2026-12-05T19:22:47.805993957Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

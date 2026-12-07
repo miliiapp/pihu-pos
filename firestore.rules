@@ -1,0 +1,557 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email is string;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    // Master Gate: Parent Store Membership Checks
+    function getStoreData(storeId) {
+      return get(/databases/$(database)/documents/stores/$(storeId)).data;
+    }
+
+    function isStoreOwner(storeId) {
+      return isVerified() && getStoreData(storeId).ownerUid == request.auth.uid;
+    }
+
+    function isStoreMember(storeId) {
+      let s = getStoreData(storeId);
+      return isVerified() && (
+        s.ownerUid == request.auth.uid ||
+        (s.staffEmails is list && userEmailLower() in s.staffEmails)
+      );
+    }
+
+    function isValidBsDate(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidFiscalYear(val) {
+      return val is string && val.size() == 7 && val.matches('^[0-9]{4}/[0-9]{2}$');
+    }
+
+    function isValidEmailList(listVal) {
+      return listVal is list && listVal.size() <= 5
+        && (listVal.size() < 1 || (listVal[0] is string && listVal[0].size() <= 160))
+        && (listVal.size() < 2 || (listVal[1] is string && listVal[1].size() <= 160))
+        && (listVal.size() < 3 || (listVal[2] is string && listVal[2].size() <= 160))
+        && (listVal.size() < 4 || (listVal[3] is string && listVal[3].size() <= 160))
+        && (listVal.size() < 5 || (listVal[4] is string && listVal[4].size() <= 160));
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+
+    function isValidStore(data) {
+      return data.keys().hasAll([
+          'companyName', 'address', 'phone', 'vatPanNo', 'currentFiscalYear',
+          'vatRate', 'vatBillSeq', 'panBillSeq', 'returnSeq',
+          'ownerUid', 'ownerEmail', 'staffEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'companyName', 'address', 'phone', 'vatPanNo', 'currentFiscalYear',
+          'vatRate', 'vatBillSeq', 'panBillSeq', 'returnSeq',
+          'ownerUid', 'ownerEmail', 'staffEmails', 'createdAt', 'updatedAt'
+        ])
+        && data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 120
+        && data.address is string && data.address.size() <= 240
+        && data.phone is string && data.phone.size() <= 32
+        && data.vatPanNo is string && data.vatPanNo.size() <= 32
+        && isValidFiscalYear(data.currentFiscalYear)
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 50
+        && data.vatBillSeq is number && data.vatBillSeq >= 0
+        && data.panBillSeq is number && data.panBillSeq >= 0
+        && data.returnSeq is number && data.returnSeq >= 0
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && data.ownerEmail is string && data.ownerEmail.size() <= 160
+        && isValidEmailList(data.staffEmails)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'sku', 'category', 'imageUrl', 'purchasePrice',
+          'avgPurchasePrice', 'sellingPrice', 'stockQty', 'lowStockThreshold',
+          'hasVat', 'trackSerial', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'sku', 'category', 'imageUrl', 'purchasePrice',
+          'avgPurchasePrice', 'sellingPrice', 'stockQty', 'lowStockThreshold',
+          'hasVat', 'trackSerial', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.sku is string && data.sku.size() <= 64
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 64
+        && data.imageUrl is string && data.imageUrl.size() <= 60000
+        && data.purchasePrice is number && data.purchasePrice >= 0
+        && data.avgPurchasePrice is number && data.avgPurchasePrice >= 0
+        && data.sellingPrice is number && data.sellingPrice >= 0
+        && data.stockQty is number && data.stockQty >= -100000
+        && data.lowStockThreshold is number && data.lowStockThreshold >= 0
+        && data.hasVat is bool
+        && data.trackSerial is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSerialUnit(data) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'serialNumber', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'serialNumber', 'status',
+          'purchaseId', 'saleId', 'billNumber', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.productId)
+        && data.productName is string && data.productName.size() <= 160
+        && data.serialNumber is string && data.serialNumber.size() >= 1 && data.serialNumber.size() <= 80
+        && data.status in ['in_stock', 'sold', 'returned']
+        && (!('purchaseId' in data) || (data.purchaseId is string && data.purchaseId.size() <= 128))
+        && (!('saleId' in data) || (data.saleId is string && data.saleId.size() <= 128))
+        && (!('billNumber' in data) || (data.billNumber is string && data.billNumber.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll([
+          'name', 'phone', 'address', 'customerType', 'businessName',
+          'businessAddress', 'businessPhone', 'vatPanNo', 'needsVatBill',
+          'creditLimit', 'openingBalance', 'currentDue', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'phone', 'address', 'customerType', 'businessName',
+          'businessAddress', 'businessPhone', 'vatPanNo', 'needsVatBill',
+          'creditLimit', 'openingBalance', 'currentDue', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 32
+        && data.address is string && data.address.size() <= 240
+        && data.customerType in ['individual', 'business']
+        && data.businessName is string && data.businessName.size() <= 160
+        && data.businessAddress is string && data.businessAddress.size() <= 240
+        && data.businessPhone is string && data.businessPhone.size() <= 32
+        && data.vatPanNo is string && data.vatPanNo.size() <= 32
+        && data.needsVatBill is bool
+        && data.creditLimit is number && data.creditLimit >= 0
+        && data.openingBalance is number
+        && data.currentDue is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'billNumber', 'billType', 'fiscalYear', 'bsDate', 'bsYear', 'bsMonth',
+          'customerId', 'customerSnapshot', 'items', 'subtotal', 'discount',
+          'taxableAmount', 'nonTaxableAmount', 'vatRate', 'vatAmount', 'grandTotal',
+          'totalCost', 'grossProfit', 'paymentMode', 'payments', 'paidAmount',
+          'creditDue', 'returnedQtyMap', 'status', 'notes', 'createdByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'billNumber', 'billType', 'fiscalYear', 'bsDate', 'bsYear', 'bsMonth',
+          'customerId', 'customerSnapshot', 'items', 'subtotal', 'discount',
+          'taxableAmount', 'nonTaxableAmount', 'vatRate', 'vatAmount', 'grandTotal',
+          'totalCost', 'grossProfit', 'paymentMode', 'payments', 'paidAmount',
+          'creditDue', 'returnedQtyMap', 'status', 'notes', 'createdByEmail',
+          'createdAt', 'updatedAt'
+        ])
+        && data.billNumber is string && data.billNumber.size() >= 1 && data.billNumber.size() <= 48
+        && data.billType in ['vat', 'pan']
+        && isValidFiscalYear(data.fiscalYear)
+        && isValidBsDate(data.bsDate)
+        && data.bsYear is number && data.bsYear >= 2070 && data.bsYear <= 2099
+        && data.bsMonth is number && data.bsMonth >= 1 && data.bsMonth <= 12
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerSnapshot is map
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discount is number && data.discount >= 0
+        && data.taxableAmount is number && data.taxableAmount >= 0
+        && data.nonTaxableAmount is number && data.nonTaxableAmount >= 0
+        && data.vatRate is number && data.vatRate >= 0 && data.vatRate <= 50
+        && data.vatAmount is number && data.vatAmount >= 0
+        && data.grandTotal is number && data.grandTotal >= 0
+        && data.totalCost is number && data.totalCost >= 0
+        && data.grossProfit is number
+        && data.paymentMode in ['cash', 'online', 'credit', 'multiple']
+        && data.payments is map
+        && data.paidAmount is number && data.paidAmount >= 0
+        && data.creditDue is number && data.creditDue >= 0
+        && data.returnedQtyMap is map
+        && data.status in ['completed', 'partial_return', 'full_return']
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdByEmail is string && data.createdByEmail.size() <= 160
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalesReturn(data) {
+      return data.keys().hasAll([
+          'returnNumber', 'originalSaleId', 'originalBillNumber', 'originalBillType',
+          'fiscalYear', 'bsDate', 'bsYear', 'bsMonth', 'customerId', 'customerName',
+          'items', 'subtotal', 'vatReversed', 'totalRefund', 'costReversed',
+          'refundMode', 'reason', 'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'returnNumber', 'originalSaleId', 'originalBillNumber', 'originalBillType',
+          'fiscalYear', 'bsDate', 'bsYear', 'bsMonth', 'customerId', 'customerName',
+          'items', 'subtotal', 'vatReversed', 'totalRefund', 'costReversed',
+          'refundMode', 'reason', 'createdByEmail', 'createdAt'
+        ])
+        && data.returnNumber is string && data.returnNumber.size() >= 1 && data.returnNumber.size() <= 48
+        && isValidId(data.originalSaleId)
+        && data.originalBillNumber is string && data.originalBillNumber.size() >= 1 && data.originalBillNumber.size() <= 48
+        && data.originalBillType in ['vat', 'pan']
+        && isValidFiscalYear(data.fiscalYear)
+        && isValidBsDate(data.bsDate)
+        && data.bsYear is number && data.bsYear >= 2070 && data.bsYear <= 2099
+        && data.bsMonth is number && data.bsMonth >= 1 && data.bsMonth <= 12
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.customerName is string && data.customerName.size() <= 160
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.vatReversed is number && data.vatReversed >= 0
+        && data.totalRefund is number && data.totalRefund >= 0
+        && data.costReversed is number && data.costReversed >= 0
+        && data.refundMode in ['credit_adjust', 'cash', 'online']
+        && data.reason is string && data.reason.size() <= 240
+        && data.createdByEmail is string && data.createdByEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll([
+          'partyName', 'supplierId', 'partyBillNo', 'fiscalYear', 'bsDate',
+          'bsYear', 'bsMonth', 'items', 'subtotal', 'discount',
+          'shippingCharge', 'extraCharges', 'grandTotal', 'paidAmount',
+          'balanceDue', 'notes', 'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'partyName', 'supplierId', 'partyBillNo', 'fiscalYear', 'bsDate',
+          'bsYear', 'bsMonth', 'items', 'subtotal', 'discount',
+          'shippingCharge', 'extraCharges', 'grandTotal', 'paidAmount',
+          'balanceDue', 'notes', 'createdByEmail', 'createdAt'
+        ])
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 160
+        && data.supplierId is string && data.supplierId.size() <= 128
+        && data.partyBillNo is string && data.partyBillNo.size() <= 64
+        && isValidFiscalYear(data.fiscalYear)
+        && isValidBsDate(data.bsDate)
+        && data.bsYear is number && data.bsYear >= 2070 && data.bsYear <= 2099
+        && data.bsMonth is number && data.bsMonth >= 1 && data.bsMonth <= 12
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 100 && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0
+        && data.discount is number && data.discount >= 0
+        && data.shippingCharge is number && data.shippingCharge >= 0
+        && data.extraCharges is number && data.extraCharges >= 0
+        && data.grandTotal is number && data.grandTotal >= 0
+        && data.paidAmount is number && data.paidAmount >= 0
+        && data.balanceDue is number
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdByEmail is string && data.createdByEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll([
+          'name', 'phone', 'address', 'vatPanNo', 'balancePayable', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'phone', 'address', 'vatPanNo', 'balancePayable', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.phone is string && data.phone.size() <= 32
+        && data.address is string && data.address.size() <= 240
+        && data.vatPanNo is string && data.vatPanNo.size() <= 32
+        && data.balancePayable is number
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'partyType', 'partyId', 'partyName', 'fiscalYear', 'bsDate',
+          'bsYear', 'bsMonth', 'amount', 'method', 'reference', 'note',
+          'createdByEmail', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'partyType', 'partyId', 'partyName', 'fiscalYear', 'bsDate',
+          'bsYear', 'bsMonth', 'amount', 'method', 'reference', 'note',
+          'createdByEmail', 'createdAt'
+        ])
+        && data.partyType in ['customer', 'supplier']
+        && isValidId(data.partyId)
+        && data.partyName is string && data.partyName.size() >= 1 && data.partyName.size() <= 160
+        && isValidFiscalYear(data.fiscalYear)
+        && isValidBsDate(data.bsDate)
+        && data.bsYear is number && data.bsYear >= 2070 && data.bsYear <= 2099
+        && data.bsMonth is number && data.bsMonth >= 1 && data.bsMonth <= 12
+        && data.amount is number && data.amount > 0
+        && data.method in ['cash', 'online', 'bank']
+        && data.reference is string && data.reference.size() <= 80
+        && data.note is string && data.note.size() <= 240
+        && data.createdByEmail is string && data.createdByEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /stores/{storeId} {
+      allow get: if isVerified() && isValidId(storeId) && (
+        existing().ownerUid == request.auth.uid ||
+        (existing().staffEmails is list && userEmailLower() in existing().staffEmails)
+      );
+
+      allow list: if isVerified() && (
+        existing().ownerUid == request.auth.uid ||
+        (existing().staffEmails is list && userEmailLower() in existing().staffEmails)
+      );
+
+      allow create: if isVerified()
+        && isValidId(storeId)
+        && isValidStore(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().ownerEmail == userEmailLower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(storeId)
+        && isValidStore(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Store Owner can update company profile, fiscal year, sequences, and staffEmails
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'companyName', 'address', 'phone', 'vatPanNo', 'currentFiscalYear',
+              'vatRate', 'vatBillSeq', 'panBillSeq', 'returnSeq', 'staffEmails', 'updatedAt'
+            ])
+          ) ||
+          // Tier 2: Authorized Staff can only advance bill/return sequence counters during billing
+          (
+            existing().staffEmails is list && userEmailLower() in existing().staffEmails &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'vatBillSeq', 'panBillSeq', 'returnSeq', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() && isValidId(storeId) && existing().ownerUid == request.auth.uid;
+
+      // --- Products Subcollection ---
+      match /products/{productId} {
+        allow get: if isValidId(storeId) && isValidId(productId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(productId)
+          && isValidProduct(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if isValidId(storeId) && isValidId(productId)
+          && isValidProduct(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'sku', 'category', 'imageUrl', 'purchasePrice',
+              'avgPurchasePrice', 'sellingPrice', 'stockQty', 'lowStockThreshold',
+              'hasVat', 'trackSerial', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'stockQty', 'purchasePrice', 'avgPurchasePrice', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(storeId) && isValidId(productId) && isStoreOwner(storeId);
+      }
+
+      // --- Serial / IMEI Units Subcollection ---
+      match /serialUnits/{serialId} {
+        allow get: if isValidId(storeId) && isValidId(serialId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(serialId)
+          && isValidSerialUnit(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if isValidId(storeId) && isValidId(serialId)
+          && isValidSerialUnit(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().productId == existing().productId
+          && incoming().serialNumber == existing().serialNumber
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'saleId', 'billNumber', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(storeId) && isValidId(serialId) && isStoreOwner(storeId);
+      }
+
+      // --- Customers Subcollection ---
+      match /customers/{customerId} {
+        allow get: if isValidId(storeId) && isValidId(customerId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(customerId)
+          && isValidCustomer(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if isValidId(storeId) && isValidId(customerId)
+          && isValidCustomer(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'customerType', 'businessName',
+              'businessAddress', 'businessPhone', 'vatPanNo', 'needsVatBill',
+              'creditLimit', 'openingBalance', 'currentDue', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentDue', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(storeId) && isValidId(customerId) && isStoreOwner(storeId);
+      }
+
+      // --- Sales Bills Subcollection ---
+      match /sales/{saleId} {
+        allow get: if isValidId(storeId) && isValidId(saleId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(saleId)
+          && isValidSale(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if isValidId(storeId) && isValidId(saleId)
+          && isValidSale(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().billNumber == existing().billNumber
+          && incoming().billType == existing().billType
+          && incoming().updatedAt == request.time
+          && existing().status != 'full_return'
+          && isStoreMember(storeId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'returnedQtyMap', 'status', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(storeId) && isValidId(saleId) && isStoreOwner(storeId);
+      }
+
+      // --- Sales Returns Subcollection (Append-Only Credit Notes) ---
+      match /salesReturns/{returnId} {
+        allow get: if isValidId(storeId) && isValidId(returnId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(returnId)
+          && isValidSalesReturn(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/stores/$(storeId)/sales/$(incoming().originalSaleId))
+          && isStoreMember(storeId);
+
+        allow update: if false;
+        allow delete: if isValidId(storeId) && isValidId(returnId) && isStoreOwner(storeId);
+      }
+
+      // --- Purchases Subcollection ---
+      match /purchases/{purchaseId} {
+        allow get: if isValidId(storeId) && isValidId(purchaseId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(purchaseId)
+          && isValidPurchase(incoming())
+          && incoming().createdAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if false;
+        allow delete: if isValidId(storeId) && isValidId(purchaseId) && isStoreOwner(storeId);
+      }
+
+      // --- Suppliers Subcollection ---
+      match /suppliers/{supplierId} {
+        allow get: if isValidId(storeId) && isValidId(supplierId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(supplierId)
+          && isValidSupplier(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if isValidId(storeId) && isValidId(supplierId)
+          && isValidSupplier(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isStoreMember(storeId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'phone', 'address', 'vatPanNo', 'balancePayable', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balancePayable', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(storeId) && isValidId(supplierId) && isStoreOwner(storeId);
+      }
+
+      // --- Payments Subcollection (Append-Only Ledger) ---
+      match /payments/{paymentId} {
+        allow get: if isValidId(storeId) && isValidId(paymentId) && isStoreMember(storeId);
+        allow list: if isValidId(storeId) && isStoreMember(storeId);
+
+        allow create: if isValidId(storeId) && isValidId(paymentId)
+          && isValidPayment(incoming())
+          && incoming().createdAt == request.time
+          && isStoreMember(storeId);
+
+        allow update: if false;
+        allow delete: if isValidId(storeId) && isValidId(paymentId) && isStoreOwner(storeId);
+      }
+    }
+  }
+}

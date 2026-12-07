@@ -1,0 +1,6 @@
+{
+  "name": "VoltDesk Nepal",
+  "description": "Offline-first Nepal electronics store POS, VAT (13%) & PAN billing, inventory, weighted-average purchase costing, customer credit, and multi-phone sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

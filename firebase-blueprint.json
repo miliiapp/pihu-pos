@@ -1,0 +1,249 @@
+{
+  "entities": {
+    "StoreProfile": {
+      "title": "StoreProfile",
+      "description": "Nepal electronics store company profile, VAT/PAN details, Shrawan 1 fiscal year counters, and 2-3 phone team access list.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "vatPanNo": { "type": "string", "maxLength": 32 },
+        "currentFiscalYear": { "type": "string", "minLength": 7, "maxLength": 10, "pattern": "^[0-9]{4}/[0-9]{2}$" },
+        "vatRate": { "type": "number" },
+        "vatBillSeq": { "type": "number" },
+        "panBillSeq": { "type": "number" },
+        "returnSeq": { "type": "number" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "staffEmails": { "type": "array", "description": "Up to 5 lowercase Google emails allowed to sync this store on staff phones." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyName", "address", "phone", "vatPanNo", "currentFiscalYear", "vatRate", "vatBillSeq", "panBillSeq", "returnSeq", "ownerUid", "ownerEmail", "staffEmails", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Electronics store inventory item with image thumbnail, weighted-average purchase cost, selling price, VAT flag, and low stock threshold.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "imageUrl": { "type": "string", "maxLength": 60000 },
+        "purchasePrice": { "type": "number" },
+        "avgPurchasePrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "hasVat": { "type": "boolean" },
+        "trackSerial": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sku", "category", "imageUrl", "purchasePrice", "avgPurchasePrice", "sellingPrice", "stockQty", "lowStockThreshold", "hasVat", "trackSerial", "createdAt", "updatedAt"]
+    },
+    "SerialUnit": {
+      "title": "SerialUnit",
+      "description": "Individual IMEI or serial number unit linked to an electronics product.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "serialNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["in_stock", "sold", "returned"] },
+        "purchaseId": { "type": "string", "maxLength": 128 },
+        "saleId": { "type": "string", "maxLength": 128 },
+        "billNumber": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "serialNumber", "status", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Individual or Business customer with VAT/PAN details, credit limit, opening balance, and live running due.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "customerType": { "type": "string", "enum": ["individual", "business"] },
+        "businessName": { "type": "string", "maxLength": 160 },
+        "businessAddress": { "type": "string", "maxLength": 240 },
+        "businessPhone": { "type": "string", "maxLength": 32 },
+        "vatPanNo": { "type": "string", "maxLength": 32 },
+        "needsVatBill": { "type": "boolean" },
+        "creditLimit": { "type": "number" },
+        "openingBalance": { "type": "number" },
+        "currentDue": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "customerType", "businessName", "businessAddress", "businessPhone", "vatPanNo", "needsVatBill", "creditLimit", "openingBalance", "currentDue", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Nepal VAT (13%) or PAN/Normal sales bill with BS Nepali date, fiscal year, editable POS pricing, payment split, and return tracking.",
+      "type": "object",
+      "properties": {
+        "billNumber": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "billType": { "type": "string", "enum": ["vat", "pan"] },
+        "fiscalYear": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "bsDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "bsYear": { "type": "number" },
+        "bsMonth": { "type": "number" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerSnapshot": { "type": "object" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "nonTaxableAmount": { "type": "number" },
+        "vatRate": { "type": "number" },
+        "vatAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "grossProfit": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["cash", "online", "credit", "multiple"] },
+        "payments": { "type": "object" },
+        "paidAmount": { "type": "number" },
+        "creditDue": { "type": "number" },
+        "returnedQtyMap": { "type": "object" },
+        "status": { "type": "string", "enum": ["completed", "partial_return", "full_return"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["billNumber", "billType", "fiscalYear", "bsDate", "bsYear", "bsMonth", "customerId", "customerSnapshot", "items", "subtotal", "discount", "taxableAmount", "nonTaxableAmount", "vatRate", "vatAmount", "grandTotal", "totalCost", "grossProfit", "paymentMode", "payments", "paidAmount", "creditDue", "returnedQtyMap", "status", "notes", "createdByEmail", "createdAt", "updatedAt"]
+    },
+    "SalesReturn": {
+      "title": "SalesReturn",
+      "description": "Credit Note / Sales Return linked to an original bill number, reversing stock, VAT, and customer dues.",
+      "type": "object",
+      "properties": {
+        "returnNumber": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "originalSaleId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "originalBillNumber": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "originalBillType": { "type": "string", "enum": ["vat", "pan"] },
+        "fiscalYear": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "bsDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "bsYear": { "type": "number" },
+        "bsMonth": { "type": "number" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "vatReversed": { "type": "number" },
+        "totalRefund": { "type": "number" },
+        "costReversed": { "type": "number" },
+        "refundMode": { "type": "string", "enum": ["credit_adjust", "cash", "online"] },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["returnNumber", "originalSaleId", "originalBillNumber", "originalBillType", "fiscalYear", "bsDate", "bsYear", "bsMonth", "customerId", "customerName", "items", "subtotal", "vatReversed", "totalRefund", "costReversed", "refundMode", "reason", "createdByEmail", "createdAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Supplier purchase bill with discount, shipping charge, extra charges, and landed unit cost calculations.",
+      "type": "object",
+      "properties": {
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "partyBillNo": { "type": "string", "maxLength": 64 },
+        "fiscalYear": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "bsDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "bsYear": { "type": "number" },
+        "bsMonth": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "shippingCharge": { "type": "number" },
+        "extraCharges": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyName", "supplierId", "partyBillNo", "fiscalYear", "bsDate", "bsYear", "bsMonth", "items", "subtotal", "discount", "shippingCharge", "extraCharges", "grandTotal", "paidAmount", "balanceDue", "notes", "createdByEmail", "createdAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Electronics distributor / supplier party ledger.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 240 },
+        "vatPanNo": { "type": "string", "maxLength": 32 },
+        "balancePayable": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "phone", "address", "vatPanNo", "balancePayable", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Ledger receipt or payout record for customers and suppliers.",
+      "type": "object",
+      "properties": {
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fiscalYear": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "bsDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "bsYear": { "type": "number" },
+        "bsMonth": { "type": "number" },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["cash", "online", "bank"] },
+        "reference": { "type": "string", "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["partyType", "partyId", "partyName", "fiscalYear", "bsDate", "bsYear", "bsMonth", "amount", "method", "reference", "note", "createdByEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/StoreProfile" },
+      "description": "Store workspace root document with Nepal company setup, VAT/PAN number, fiscal year counters, and owner/staff membership."
+    },
+    "/stores/{storeId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Inventory catalog items with weighted average cost, margin, VAT flag, and low stock threshold."
+    },
+    "/stores/{storeId}/serialUnits/{serialId}": {
+      "schema": { "$ref": "#/entities/SerialUnit" },
+      "description": "Individual IMEI/serial units belonging to products in the store."
+    },
+    "/stores/{storeId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Individual and business customers with VAT preference, credit limit, and opening/running due balances."
+    },
+    "/stores/{storeId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Completed Nepal VAT (13%) and PAN/Normal sales invoices."
+    },
+    "/stores/{storeId}/salesReturns/{returnId}": {
+      "schema": { "$ref": "#/entities/SalesReturn" },
+      "description": "Sales Return / Credit Note entries linked to original bill numbers."
+    },
+    "/stores/{storeId}/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "Supplier purchase stock-in records with discount, shipping, and extra charges."
+    },
+    "/stores/{storeId}/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Supplier party ledger and payable balances."
+    },
+    "/stores/{storeId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Customer due payment receipts and supplier payout records."
+    }
+  }
+}
