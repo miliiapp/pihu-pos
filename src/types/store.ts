@@ -11,6 +11,7 @@ export type MoreSubView =
   | 'profit-report'
   | 'due-report'
   | 'company-setup'
+  | 'authorized-users'
   | 'backup-drive';
 
 export const PRODUCT_CATEGORIES = [

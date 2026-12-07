@@ -9,9 +9,11 @@ import {
   FileSpreadsheet,
   FileText,
   HardDrive,
+  Lock,
   LogOut,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
   Smartphone,
   Sparkles,
   Trash2,
@@ -35,9 +37,11 @@ import {
   syncLocalWorkspaceToCloud,
   updateStoreProfile,
 } from '../lib/storeService';
+import { AuthSession } from '../lib/authStore';
 import { MoreSubView } from '../types/store';
 import { downloadJson } from '../utils/formatters';
 import { getAvailableFiscalYears, todayBsString } from '../utils/nepaliDate';
+import { AuthorizedUsersView } from './AuthorizedUsersView';
 import { PurchasesView } from './PurchasesView';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ReportsView } from './ReportsView';
@@ -46,9 +50,16 @@ import { SalesReturnView } from './SalesReturnView';
 interface MoreViewProps {
   subView: MoreSubView;
   setSubView: (v: MoreSubView) => void;
+  authSession: AuthSession;
+  onLogout: () => void;
 }
 
-export const MoreView: React.FC<MoreViewProps> = ({ subView, setSubView }) => {
+export const MoreView: React.FC<MoreViewProps> = ({
+  subView,
+  setSubView,
+  authSession,
+  onLogout,
+}) => {
   const {
     store,
     stores,
@@ -328,6 +339,17 @@ export const MoreView: React.FC<MoreViewProps> = ({ subView, setSubView }) => {
     }
     e.target.value = '';
   };
+
+  // --- AUTHORIZED USERS & PINS VIEW ---
+  if (subView === 'authorized-users') {
+    return (
+      <AuthorizedUsersView
+        authSession={authSession}
+        onBack={() => setSubView('menu')}
+        onLogout={onLogout}
+      />
+    );
+  }
 
   // --- COMPANY SETUP VIEW ---
   if (subView === 'company-setup') {
@@ -732,6 +754,14 @@ export const MoreView: React.FC<MoreViewProps> = ({ subView, setSubView }) => {
           )}
 
           <PWAInstallButton variant="full" />
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700 hover:bg-red-100"
+        >
+          <Lock className="w-4 h-4" />
+          Lock / Sign Out POS ({authSession.name})
+        </button>
         </div>
 
         {/* Confirmation Modal for Local Reset / Clear */}
@@ -910,6 +940,12 @@ export const MoreView: React.FC<MoreViewProps> = ({ subView, setSubView }) => {
       title: 'Company Setup, Devices & Backup',
       items: [
         {
+          label: 'Authorized Users & PINs',
+          desc: 'Manage phone numbers, 4-digit PINs & owner/staff access',
+          icon: <ShieldCheck className="w-5 h-5 text-blue-700" />,
+          action: () => setSubView('authorized-users'),
+        },
+        {
           label: 'Company Setup & Team Phones',
           desc: 'Store name, address, phone, VAT/PAN no., Shrawan 1 FY & 2–3 phone emails',
           icon: <Building2 className="w-5 h-5 text-slate-700" />,
@@ -957,6 +993,14 @@ export const MoreView: React.FC<MoreViewProps> = ({ subView, setSubView }) => {
       {/* Install PWA + Optional Google Sync / Sign Out */}
       <div className="space-y-3 pt-1">
         <PWAInstallButton variant="full" />
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 text-sm font-semibold text-red-700 hover:bg-red-100"
+        >
+          <Lock className="w-4 h-4" />
+          Lock / Sign Out POS ({authSession.name})
+        </button>
         {user ? (
           <button
             type="button"
